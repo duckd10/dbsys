@@ -23,6 +23,18 @@ namespace EquipmentBorrowing.Pages
         public string Location { get; set; } = "";
     }
 
+    public class EquipmentEditInput : EquipmentInput
+    {
+        [Required]
+        public int Id { get; set; }
+
+        [Required, StringLength(40)]
+        public string Condition { get; set; } = "Good";
+
+        [Required]
+        public EquipmentStatus Status { get; set; } = EquipmentStatus.Available;
+    }
+
     [Authorize(Policy = "DeskStaff")]
     public class IndexModel(ApplicationDbContext db) : PageModel
     {
@@ -36,6 +48,9 @@ namespace EquipmentBorrowing.Pages
 
         [BindProperty]
         public EquipmentInput NewEquipment { get; set; } = new();
+
+        [BindProperty]
+        public EquipmentEditInput EditEquipment { get; set; } = new();
 
         [BindProperty]
         public int SelectedEquipmentId { get; set; }
@@ -78,14 +93,67 @@ namespace EquipmentBorrowing.Pages
             return RedirectToPage();
         }
 
+        public async Task<IActionResult> OnPostUpdateEquipmentAsync()
+        {
+            EditEquipment.AssetTag = EditEquipment.AssetTag.Trim();
+            EditEquipment.Name = EditEquipment.Name.Trim();
+            EditEquipment.Category = EditEquipment.Category.Trim();
+            EditEquipment.Location = EditEquipment.Location.Trim();
+            EditEquipment.Condition = EditEquipment.Condition.Trim();
+            ModelState.Clear();
+            TryValidateModel(EditEquipment, nameof(EditEquipment));
+            if (!ModelState.IsValid)
+            {
+                await LoadAsync();
+                return Page();
+            }
+
+            var item = await db.Equipment.FindAsync(EditEquipment.Id);
+            if (item is null) return RedirectToPage();
+            if (await db.Equipment.AnyAsync(x => x.Id != item.Id && x.AssetTag == EditEquipment.AssetTag))
+            {
+                TempData["Error"] = "Asset tag must be unique.";
+                return RedirectToPage();
+            }
+
+            item.AssetTag = EditEquipment.AssetTag;
+            item.Name = EditEquipment.Name;
+            item.Category = EditEquipment.Category;
+            item.Location = EditEquipment.Location;
+            item.Condition = EditEquipment.Condition;
+            item.Status = EditEquipment.Status;
+            await db.SaveChangesAsync();
+            return RedirectToPage();
+        }
+
+        public async Task<IActionResult> OnPostDeleteEquipmentAsync(int id)
+        {
+            var item = await db.Equipment.FindAsync(id);
+            if (item is null) return RedirectToPage();
+            var hasHistory = await db.Loans.AnyAsync(x => x.EquipmentId == id)
+                || await db.Reservations.AnyAsync(x => x.EquipmentId == id)
+                || await db.MaintenanceRecords.AnyAsync(x => x.EquipmentId == id);
+            if (hasHistory)
+            {
+                TempData["Error"] = "This equipment cannot be deleted because it has transaction history. Set its status to Retired instead.";
+                return RedirectToPage();
+            }
+
+            db.Equipment.Remove(item);
+            await db.SaveChangesAsync();
+            return RedirectToPage();
+        }
+
         public async Task<IActionResult> OnPostCheckoutAsync()
         {
-            var item = await db.Equipment.FindAsync(SelectedEquipmentId);
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            var item = await db.Equipment.SingleOrDefaultAsync(x => x.Id == SelectedEquipmentId);
             if (item is null || item.Status != EquipmentStatus.Available || string.IsNullOrWhiteSpace(BorrowerName) || string.IsNullOrWhiteSpace(BorrowerEmail) || DueOn.Date < DateTime.UtcNow.Date)
                 return RedirectToPage();
             db.Loans.Add(new Loan { EquipmentId = item.Id, BorrowerName = BorrowerName.Trim(), BorrowerEmail = BorrowerEmail.Trim(), DueOn = DueOn.Date });
             item.Status = EquipmentStatus.Borrowed;
             await db.SaveChangesAsync();
+            await transaction.CommitAsync();
             return RedirectToPage();
         }
 

@@ -1,10 +1,109 @@
-ï»¿@page
+@page
 @model IndexModel
 @{
     ViewData["Title"] = "Equipment Desk";
 }
-<div class="d-flex justify-content-between align-items-center mb-4"><div><h1>Equipment desk</h1><p class="text-muted">Borrowing, returns, and asset care in one place.</p></div><span class="badge text-bg-primary">@User.Identity?.Name</span></div>
-<div class="row g-3 mb-4"><div class="col-md-4"><div class="card shadow-sm"><div class="card-body"><small class="text-muted">AVAILABLE EQUIPMENT</small><h2>@Model.AvailableCount</h2></div></div></div><div class="col-md-4"><div class="card shadow-sm"><div class="card-body"><small class="text-muted">ACTIVE LOANS</small><h2>@Model.ActiveLoanCount</h2></div></div></div><div class="col-md-4"><div class="card shadow-sm border-warning"><div class="card-body"><small class="text-muted">OVERDUE</small><h2 class="text-warning">@Model.OverdueCount</h2></div></div></div></div>
-<div class="row g-4"><div class="col-lg-7"><div class="card shadow-sm"><div class="card-header d-flex justify-content-between"><strong>Equipment catalog</strong><button type="button" class="btn btn-sm btn-primary" data-bs-toggle="collapse" data-bs-target="#addEquipment">Add equipment</button></div><div id="addEquipment" class="collapse"><form method="post" asp-page-handler="AddEquipment" class="card-body border-bottom"><div asp-validation-summary="ModelOnly" class="text-danger"></div><div class="row g-2"><div class="col-md-4"><input asp-for="NewEquipment.AssetTag" class="form-control" placeholder="Asset tag" /><span asp-validation-for="NewEquipment.AssetTag" class="text-danger"></span></div><div class="col-md-8"><input asp-for="NewEquipment.Name" class="form-control" placeholder="Equipment name" /><span asp-validation-for="NewEquipment.Name" class="text-danger"></span></div><div class="col-md-5"><input asp-for="NewEquipment.Category" class="form-control" placeholder="Category" /><span asp-validation-for="NewEquipment.Category" class="text-danger"></span></div><div class="col-md-4"><input asp-for="NewEquipment.Location" class="form-control" placeholder="Location" /><span asp-validation-for="NewEquipment.Location" class="text-danger"></span></div><div class="col-md-3"><button type="submit" class="btn btn-success w-100">Save</button></div></div></form></div><div class="table-responsive"><table class="table table-hover mb-0"><thead><tr><th>Asset</th><th>Name</th><th>Category</th><th>Status</th></tr></thead><tbody>@foreach (var item in Model.Equipment) { <tr><td><code>@item.AssetTag</code></td><td>@item.Name<br><small class="text-muted">@item.Location</small></td><td>@item.Category</td><td><span class="badge @(item.Status == EquipmentStatus.Available ? "text-bg-success" : item.Status == EquipmentStatus.Maintenance ? "text-bg-warning" : "text-bg-secondary")">@item.Status</span></td></tr> }</tbody></table></div></div></div>
-<div class="col-lg-5"><div class="card shadow-sm mb-4"><div class="card-header"><strong>Check equipment out</strong></div><form method="post" asp-page-handler="Checkout" class="card-body"><select asp-for="SelectedEquipmentId" class="form-select mb-2"><option value="">Select available equipment</option>@foreach (var item in Model.Equipment.Where(x => x.Status == EquipmentStatus.Available)) { <option value="@item.Id">@item.AssetTag â€” @item.Name</option> }</select><input asp-for="BorrowerName" class="form-control mb-2" placeholder="Borrower name" required /><input asp-for="BorrowerEmail" type="email" class="form-control mb-2" placeholder="Borrower email" required /><label class="form-label">Due date</label><input asp-for="DueOn" type="date" class="form-control mb-3" required /><button class="btn btn-primary w-100">Record borrowing</button></form></div><div class="card shadow-sm"><div class="card-header"><strong>Active loans</strong></div><div class="list-group list-group-flush">@foreach (var loan in Model.Loans.Where(x => x.Status != LoanStatus.Returned).Take(6)) { <div class="list-group-item"><div class="d-flex justify-content-between"><strong>@loan.BorrowerName</strong><span class="badge @(loan.Status == LoanStatus.Overdue ? "text-bg-danger" : "text-bg-info")">@loan.Status</span></div><small>@loan.Equipment.Name Â· due @loan.DueOn.ToString("MMM d, yyyy")</small><form method="post" asp-page-handler="Return" asp-route-id="@loan.Id" class="mt-2"><button class="btn btn-sm btn-outline-success">Record return</button></form></div> }</div></div></div></div>
-<div class="card shadow-sm mt-4"><div class="card-header"><strong>Open maintenance issues</strong></div><div class="card-body">@if (!Model.Maintenance.Any()) { <span class="text-muted">No open maintenance issues.</span> } else { <div class="row">@foreach (var issue in Model.Maintenance) { <div class="col-md-4"><div class="border rounded p-3"><strong>@issue.Equipment.Name</strong><p class="mb-1">@issue.Issue</p><small class="text-muted">@issue.Priority Â· @issue.ReportedBy</small></div></div> }</div> }</div></div>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div><h1>Equipment desk</h1><p class="text-muted">Manage assets, borrowing transactions, and returns.</p></div>
+    <span class="badge text-bg-primary">@User.Identity?.Name</span>
+</div>
+
+@if (TempData["Error"] is string error)
+{
+    <div class="alert alert-danger">@error</div>
+}
+
+<div class="row g-3 mb-4">
+    <div class="col-md-4"><div class="card shadow-sm"><div class="card-body"><small class="text-muted">AVAILABLE EQUIPMENT</small><h2>@Model.AvailableCount</h2></div></div></div>
+    <div class="col-md-4"><div class="card shadow-sm"><div class="card-body"><small class="text-muted">ACTIVE LOANS</small><h2>@Model.ActiveLoanCount</h2></div></div></div>
+    <div class="col-md-4"><div class="card shadow-sm border-warning"><div class="card-body"><small class="text-muted">OVERDUE</small><h2 class="text-warning">@Model.OverdueCount</h2></div></div></div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card shadow-sm">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <strong>Equipment catalog</strong>
+                <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="collapse" data-bs-target="#addEquipment">Add equipment</button>
+            </div>
+            <div id="addEquipment" class="collapse">
+                <form method="post" asp-page-handler="AddEquipment" class="card-body border-bottom">
+                    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+                    <div class="row g-2">
+                        <div class="col-md-4"><input asp-for="NewEquipment.AssetTag" class="form-control" placeholder="Asset tag" /></div>
+                        <div class="col-md-8"><input asp-for="NewEquipment.Name" class="form-control" placeholder="Equipment name" /></div>
+                        <div class="col-md-5"><input asp-for="NewEquipment.Category" class="form-control" placeholder="Category" /></div>
+                        <div class="col-md-4"><input asp-for="NewEquipment.Location" class="form-control" placeholder="Location" /></div>
+                        <div class="col-md-3"><button type="submit" class="btn btn-success w-100">Save</button></div>
+                    </div>
+                </form>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover mb-0 align-middle">
+                    <thead><tr><th>Asset</th><th>Name</th><th>Category</th><th>Status</th><th></th></tr></thead>
+                    <tbody>
+                    @foreach (var item in Model.Equipment)
+                    {
+                        <tr>
+                            <td><code>@item.AssetTag</code></td>
+                            <td>@item.Name<br /><small class="text-muted">@item.Location · @item.Condition</small></td>
+                            <td>@item.Category</td>
+                            <td><span class="badge @(item.Status == EquipmentStatus.Available ? "text-bg-success" : item.Status == EquipmentStatus.Maintenance ? "text-bg-warning" : "text-bg-secondary")">@item.Status</span></td>
+                            <td>
+                                <details>
+                                    <summary class="btn btn-sm btn-outline-primary">Manage</summary>
+                                    <div class="manage-panel mt-2">
+                                        <form method="post" asp-page-handler="UpdateEquipment">
+                                            <input type="hidden" name="EditEquipment.Id" value="@item.Id" />
+                                            <input class="form-control form-control-sm mb-1" name="EditEquipment.AssetTag" value="@item.AssetTag" required />
+                                            <input class="form-control form-control-sm mb-1" name="EditEquipment.Name" value="@item.Name" required />
+                                            <input class="form-control form-control-sm mb-1" name="EditEquipment.Category" value="@item.Category" required />
+                                            <input class="form-control form-control-sm mb-1" name="EditEquipment.Location" value="@item.Location" />
+                                            <input class="form-control form-control-sm mb-1" name="EditEquipment.Condition" value="@item.Condition" required />
+                                            <select class="form-select form-select-sm mb-2" name="EditEquipment.Status">
+                                            @foreach (var status in Enum.GetValues<EquipmentStatus>())
+                                            {
+                                                <option value="@status" selected="@(item.Status == status)">@status</option>
+                                            }
+                                            </select>
+                                            <button class="btn btn-sm btn-primary w-100">Update</button>
+                                        </form>
+                                        <form method="post" asp-page-handler="DeleteEquipment" asp-route-id="@item.Id" class="mt-1" onsubmit="return confirm('Delete this equipment?');">
+                                            <button class="btn btn-sm btn-outline-danger w-100">Delete</button>
+                                        </form>
+                                    </div>
+                                </details>
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card shadow-sm mb-4">
+            <div class="card-header"><strong>Borrowing transaction</strong><small class="d-block text-muted">Borrower + desk staff</small></div>
+            <form method="post" asp-page-handler="Checkout" class="card-body">
+                <select asp-for="SelectedEquipmentId" class="form-select mb-2"><option value="">Select available equipment</option>@foreach (var item in Model.Equipment.Where(x => x.Status == EquipmentStatus.Available)) { <option value="@item.Id">@item.AssetTag — @item.Name</option> }</select>
+                <input asp-for="BorrowerName" class="form-control mb-2" placeholder="Borrower name" required />
+                <input asp-for="BorrowerEmail" type="email" class="form-control mb-2" placeholder="Borrower email" required />
+                <label class="form-label">Due date</label><input asp-for="DueOn" type="date" class="form-control mb-3" required />
+                <button class="btn btn-primary w-100">Record borrowing</button>
+            </form>
+        </div>
+        <div class="card shadow-sm">
+            <div class="card-header"><strong>Active loans</strong></div>
+            <div class="list-group list-group-flush">
+            @foreach (var loan in Model.Loans.Where(x => x.Status != LoanStatus.Returned).Take(6))
+            {
+                <div class="list-group-item"><div class="d-flex justify-content-between"><strong>@loan.BorrowerName</strong><span class="badge @(loan.Status == LoanStatus.Overdue ? "text-bg-danger" : "text-bg-info")">@loan.Status</span></div><small>@loan.Equipment.Name · due @loan.DueOn.ToString("MMM d, yyyy")</small><form method="post" asp-page-handler="Return" asp-route-id="@loan.Id" class="mt-2"><button class="btn btn-sm btn-outline-success">Record return</button></form></div>
+            }
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm mt-4"><div class="card-header"><strong>Open maintenance issues</strong></div><div class="card-body">@if (!Model.Maintenance.Any()) { <span class="text-muted">No open maintenance issues.</span> } else { <div class="row">@foreach (var issue in Model.Maintenance) { <div class="col-md-4"><div class="border rounded p-3"><strong>@issue.Equipment.Name</strong><p class="mb-1">@issue.Issue</p><small class="text-muted">@issue.Priority · @issue.ReportedBy</small></div></div> }</div> }</div></div>
