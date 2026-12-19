@@ -35,6 +35,12 @@
                                 <a class="nav-link" asp-area="" asp-page="/Reservations">Reservations & maintenance</a>
                             </li>
                         }
+                        @if (User.IsInRole("Administrator"))
+                        {
+                            <li class="nav-item">
+                                <a class="nav-link" asp-area="" asp-page="/Admin/Users">User access</a>
+                            </li>
+                        }
                     </ul>
                     <partial name="_LoginPartial" />
                 </div>
