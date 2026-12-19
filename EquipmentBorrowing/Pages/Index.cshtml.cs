@@ -150,7 +150,8 @@ namespace EquipmentBorrowing.Pages
             var item = await db.Equipment.SingleOrDefaultAsync(x => x.Id == SelectedEquipmentId);
             if (item is null || item.Status != EquipmentStatus.Available || string.IsNullOrWhiteSpace(BorrowerName) || string.IsNullOrWhiteSpace(BorrowerEmail) || DueOn.Date < DateTime.UtcNow.Date)
                 return RedirectToPage();
-            db.Loans.Add(new Loan { EquipmentId = item.Id, BorrowerName = BorrowerName.Trim(), BorrowerEmail = BorrowerEmail.Trim(), DueOn = DueOn.Date });
+            var dueDateUtc = DateTime.SpecifyKind(DueOn.Date, DateTimeKind.Utc);
+            db.Loans.Add(new Loan { EquipmentId = item.Id, BorrowerName = BorrowerName.Trim(), BorrowerEmail = BorrowerEmail.Trim(), DueOn = dueDateUtc });
             item.Status = EquipmentStatus.Borrowed;
             await db.SaveChangesAsync();
             await transaction.CommitAsync();

@@ -37,12 +37,14 @@ public class ReservationsModel(ApplicationDbContext db) : PageModel
         NewReservation.RequesterName = (NewReservation.RequesterName ?? "").Trim();
         NewReservation.RequesterEmail = (NewReservation.RequesterEmail ?? "").Trim();
         NewReservation.Purpose = (NewReservation.Purpose ?? "").Trim();
+        var startDateUtc = DateTime.SpecifyKind(NewReservation.StartOn.Date, DateTimeKind.Utc);
+        var endDateUtc = DateTime.SpecifyKind(NewReservation.EndOn.Date, DateTimeKind.Utc);
         ModelState.Clear();
         if (NewReservation.EquipmentId <= 0) ModelState.AddModelError("NewReservation.EquipmentId", "Select equipment.");
         if (string.IsNullOrWhiteSpace(NewReservation.RequesterName)) ModelState.AddModelError("NewReservation.RequesterName", "Enter the requester name.");
         if (string.IsNullOrWhiteSpace(NewReservation.RequesterEmail) || !new EmailAddressAttribute().IsValid(NewReservation.RequesterEmail)) ModelState.AddModelError("NewReservation.RequesterEmail", "Enter a valid email address.");
         if (string.IsNullOrWhiteSpace(NewReservation.Purpose)) ModelState.AddModelError("NewReservation.Purpose", "Enter the purpose of the reservation.");
-        if (NewReservation.EndOn.Date < NewReservation.StartOn.Date || NewReservation.StartOn.Date < DateTime.Today)
+        if (endDateUtc < startDateUtc || startDateUtc < DateTime.UtcNow.Date)
         {
             ModelState.AddModelError("NewReservation.StartOn", "Reservation dates must be today or later, and the end date cannot be before the start date.");
         }
@@ -50,7 +52,7 @@ public class ReservationsModel(ApplicationDbContext db) : PageModel
         {
             ModelState.AddModelError("NewReservation.EquipmentId", "Select a valid equipment item.");
         }
-        var conflict = await db.Reservations.AnyAsync(x => x.EquipmentId == NewReservation.EquipmentId && x.Status == ReservationStatus.Approved && x.StartOn < NewReservation.EndOn && NewReservation.StartOn < x.EndOn);
+        var conflict = await db.Reservations.AnyAsync(x => x.EquipmentId == NewReservation.EquipmentId && x.Status == ReservationStatus.Approved && x.StartOn < endDateUtc && startDateUtc < x.EndOn);
         if (conflict) ModelState.AddModelError("NewReservation.EquipmentId", "This equipment is already reserved for those dates.");
         if (!ModelState.IsValid) { await LoadAsync(); return Page(); }
         db.Reservations.Add(new Reservation
@@ -58,8 +60,8 @@ public class ReservationsModel(ApplicationDbContext db) : PageModel
             EquipmentId = NewReservation.EquipmentId,
             RequesterName = NewReservation.RequesterName,
             RequesterEmail = NewReservation.RequesterEmail,
-            StartOn = NewReservation.StartOn.Date,
-            EndOn = NewReservation.EndOn.Date,
+            StartOn = startDateUtc,
+            EndOn = endDateUtc,
             Purpose = NewReservation.Purpose,
             Status = ReservationStatus.Pending,
             CreatedOn = DateTime.UtcNow
